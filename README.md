@@ -69,6 +69,27 @@ include source/view metadata. File choosers stay nonmodal so Stop remains usable
 Closing waits asynchronously for drain and persistence. Unresolved captures require
 recovery or an explicit, audited discard decision.
 
+The Waveform tab overlays 1–16 recent captures (five by default), including raw
+and processed traces. Clear traces resets the displayed history without stopping
+acquisition or removing events; Latest capture restores the recent history.
+The Histogram tab includes the latest pulse, and Rate shows a numeric CPS/CPM
+readout. Time base and sample count stay synchronized; time-base requests round
+to the nearest whole sample and effective settings show the accepted span.
+
+Enable **Live CSV exports** to write automatically every 120 seconds, or choose
+another interval/folder. Files contain successive, non-overlapping committed
+sequence ranges from the acquisition session, even while reviewing another file.
+Stop/close flushes the remaining tail, including captures subsequently recovered.
+Export never stops acquisition or clears the recording. Failed exports pause for
+Retry exports; the SQLite recording remains authoritative. This replaces the
+legacy stop/export/clear/restart cycle and optional live CSV append.
+
+Recent full analysis frames use a separate bounded cache: at most 16 frames and
+16 MiB of array references per session. Large frames can reduce the available
+overlay count. Display previews share an 8,192-point budget across all traces
+for each raw/processed channel. Recent live previews work with raw retention off;
+reopened files can display only waveforms actually retained in their recording.
+
 The GUI has been exercised on Linux, Python 3.14, PySide6 6.11.2, and PyQtGraph
 0.14.0. The CI matrix covers Windows/macOS/Linux and Python 3.11/3.14, but its
 remote results and physical instrument acceptance remain pending. See

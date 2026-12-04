@@ -246,7 +246,14 @@ class Session:
                         after = events[-1].sequence
                     analyzer = Analyzer(self.config.processing, self._effective)
                     frames = []
-                    for capture in pending[-16:]:
+                    candidates, preview_bytes = [], 0
+                    for capture in reversed(pending[-16:]):
+                        size = 2*capture.samples.nbytes
+                        if candidates and preview_bytes+size > 16*1024*1024:
+                            break
+                        candidates.append(capture)
+                        preview_bytes += size
+                    for capture in reversed(candidates):
                         capture.samples.setflags(write=False)
                         result = analyzer.process(capture.samples)
                         frames.append((capture, result.processed, result.flags))

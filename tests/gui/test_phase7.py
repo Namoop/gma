@@ -41,11 +41,17 @@ def test_time_base_updates_samples_and_preserves_invalid_draft(window, qtbot):
     assert editor.fields['samples'].value() == 1000
     editor.fields['samples'].setValue(2000)
     assert editor.fields['time_base'].value() == 20e-6
+    assert editor.fields['time_base'].edit.text() == '20'
     editor.fields['time_base'].edit.setText('1e')
     qtbot.waitUntil(lambda: not window.start_action.isEnabled(), timeout=2000)
     assert editor.fields['time_base'].edit.text() == '1e'
     window.start()
     assert window.controller.session is None
+    from dataclasses import replace
+    editor.base = replace(editor.base, queue_bytes=1_000_000_000)
+    editor.fields['time_base'].edit.setText('120000')
+    with pytest.raises(ValueError, match='supported sample range'):
+        editor.configuration()
 
 
 def test_numeric_rate_matches_backend_and_cpm_conversion(window, qtbot):

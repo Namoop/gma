@@ -118,7 +118,7 @@ def build_window(self):
     self.view_settings = ViewSettings()
     self.view_settings.setEnabled(False)
     side.addWidget(self.view_settings)
-    self.periodic_group = W.QGroupBox('Automatic CSV exports')
+    self.periodic_group = W.QGroupBox('Live CSV exports')
     automatic = W.QFormLayout(self.periodic_group)
     self.periodic_enabled = W.QCheckBox('Enabled')
     self.periodic_interval = NumberEdit(SECONDS)

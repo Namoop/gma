@@ -1,6 +1,7 @@
 """Precision-preserving unit inputs bound to validated headless configuration."""
 
 from dataclasses import replace
+from decimal import Decimal
 import math
 
 from gma.models import AcquisitionConfig, ProcessingConfig, RunConfig, regular_histogram_edges, samples_for_duration
@@ -71,7 +72,10 @@ class NumberEdit(W.QWidget):
     def setValue(self, value):
         self._canonical = float(value)
         self._formatting = True
-        self.edit.setText(repr(float(value / self._scale)))
+        # SI prefixes are decimal powers. Avoid displaying conversion artifacts
+        # such as 4000.0000000000005 µs while retaining the exact canonical float.
+        scaled = (Decimal(str(float(value))) / Decimal(str(float(self._scale)))).normalize()
+        self.edit.setText(format(scaled, 'f') if scaled.is_zero() or -4 <= scaled.adjusted() <9 else str(scaled))
         self._formatting = False
 
     def _text_changed(self):
@@ -227,6 +231,8 @@ class RunSettings(W.QWidget):
         f = self.fields
         duration = f['time_base'].value()
         count = samples_for_duration(f['sample_rate'].value(), duration) if self._duration_dirty else f['samples'].value()
+        if not f['samples'].minimum() <= count <= f['samples'].maximum():
+            raise ValueError('time base is outside this editor\'s supported sample range')
         a = replace(self.base.acquisition, channel=int(f['channel'].currentText()[1:])-1,
             sample_rate_hz=f['sample_rate'].value(), buffer_samples=count,
             range_v=f['range'].value(), offset_v=f['offset'].value(),
