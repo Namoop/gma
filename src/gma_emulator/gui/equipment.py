@@ -2,6 +2,8 @@
 
 import tkinter as tk
 from tkinter import ttk
+from dataclasses import asdict
+from ..models import Detector, Wiring, preset
 
 
 class EquipmentPanel(ttk.Frame):
@@ -13,10 +15,13 @@ class EquipmentPanel(ttk.Frame):
         'pulser.jitter_rms_ns', 'pulser.load_mode',
         'pulser.rise_us', 'pulser.fall_us', 'pulser.amplitude_rms_pct',
     }
+    DETECTOR_KEYS_FIELDS = ('enabled','mode','rate_hz','energy_distribution','energy_kev','energy_min_kev','energy_max_kev','photoelectron_statistics','hv_enabled','hv_v')
+    DETECTOR_KEYS = {'detector.'+key for key in DETECTOR_KEYS_FIELDS}
     ATT_KEYS = {'att.enabled', 'att.db'}
     AMP_KEYS = {
         'amp.enabled', 'amp.polarity', 'amp.coarse_gain', 'amp.fine_gain',
         'amp.undershoot_fraction', 'amp.rail_v', 'amp.baseline_v', 'amp.undershoot_tau_us',
+        'response.model', 'response.shaping_us', 'response.order', 'response.ac_coupled', 'response.coupling_us',
     }
     WIRE_KEYS = {'wire.amp_input', 'wire.c1_input', 'wire.c2_input'}
     NOISE_KEYS = {'noise.rms_v', 'noise.events_enabled', 'noise.rate_hz', 'noise.amp_v'}
@@ -42,6 +47,7 @@ class EquipmentPanel(ttk.Frame):
         scrollbar.pack(side='right', fill='y')
 
         self._build_sections()
+        self._update_control_states()
         def scroll(event):
             canvas.yview_scroll(-1 if getattr(event, 'num', None) == 4 or getattr(event, 'delta', 0) > 0 else 1, 'units')
             return 'break'
@@ -64,6 +70,7 @@ class EquipmentPanel(ttk.Frame):
             self._draft_generations[key] = self._draft_generations.get(key, 0) + 1
             self._dirty.add(key)
             self._update_draft_label()
+            self._update_control_states()
 
     def _update_draft_label(self):
         if not hasattr(self, '_draft_var'):
@@ -102,6 +109,22 @@ class EquipmentPanel(ttk.Frame):
         return chk
 
     def _build_sections(self):
+        ttk.Button(self.inner, text='Use scintillation demo settings', command=self._apply_demo).pack(fill='x', padx=6, pady=6)
+        detector_f = ttk.LabelFrame(self.inner, text='Detector / PMT (synthetic)')
+        detector_f.pack(fill='x', padx=6, pady=4)
+        self._add_check(detector_f, 0, 'Detector enabled', 'detector.enabled', False)
+        self._add_combo(detector_f, 1, 'Arrivals', 'detector.mode', ('periodic','poisson'), 'poisson')
+        self._add_entry(detector_f, 2, 'Interactions / s', 'detector.rate_hz', 25, self._apply_detector)
+        self._add_combo(detector_f, 3, 'Deposited energy', 'detector.energy_distribution', ('mono','uniform'), 'mono')
+        self._energy_mono = self._add_entry(detector_f, 4, 'Energy (keV)', 'detector.energy_kev', 1000, self._apply_detector)
+        self._energy_bounds = [self._add_entry(detector_f, 5, 'Minimum (keV)', 'detector.energy_min_kev', 50, self._apply_detector),
+                               self._add_entry(detector_f, 6, 'Maximum (keV)', 'detector.energy_max_kev', 1500, self._apply_detector)]
+        self._add_check(detector_f, 7, 'Photoelectron statistics', 'detector.photoelectron_statistics', True)
+        self._add_check(detector_f, 8, 'Virtual HV enabled', 'detector.hv_enabled', True)
+        self._hv_entry = self._add_entry(detector_f, 9, 'Virtual HV (V)', 'detector.hv_v', 700, self._apply_detector)
+        self._pmt_gain_var = tk.StringVar(value='Detector off')
+        ttk.Label(detector_f, textvariable=self._pmt_gain_var, wraplength=280).grid(row=10,column=0,columnspan=2,sticky='w',padx=4)
+        ttk.Button(detector_f, text='Apply Detector', command=self._apply_detector).grid(row=11,column=0,columnspan=2,sticky='ew',padx=4,pady=4)
         # Pulser
         pulser_f = ttk.LabelFrame(self.inner, text='DG645-like Pulser (Synthetic)')
         pulser_f.pack(fill='x', padx=6, pady=4)
@@ -140,21 +163,28 @@ class EquipmentPanel(ttk.Frame):
         self._add_combo(amp_f, 1, 'Input Polarity', 'amp.polarity', ('1', '-1'), '1')
         self._add_entry(amp_f, 2, 'Coarse Gain', 'amp.coarse_gain', 1.0, self._apply_amp)
         self._add_entry(amp_f, 3, 'Fine Gain', 'amp.fine_gain', 1.0, self._apply_amp)
-        self._add_entry(amp_f, 4, 'Undershoot frac', 'amp.undershoot_fraction', 0.0, self._apply_amp)
+        legacy_fraction = self._add_entry(amp_f, 4, 'Undershoot frac', 'amp.undershoot_fraction', 0.0, self._apply_amp)
         self._add_entry(amp_f, 5, 'Rail (V)', 'amp.rail_v', 2.5, self._apply_amp)
         self._add_entry(amp_f, 6, 'Baseline (V)', 'amp.baseline_v', 0.0, self._apply_amp)
-        self._add_entry(amp_f, 7, 'Tail decay (us)', 'amp.undershoot_tau_us', 2, self._apply_amp)
+        legacy_tau = self._add_entry(amp_f, 7, 'Tail decay (us)', 'amp.undershoot_tau_us', 2, self._apply_amp)
+        self._legacy_tail_widgets = (legacy_fraction, legacy_tau)
+        self._add_combo(amp_f, 8, 'Response model', 'response.model', ('legacy','rc'), 'legacy')
+        shaping = self._add_entry(amp_f, 9, 'Shaping time (us)', 'response.shaping_us', .3, self._apply_amp)
+        order = self._add_combo(amp_f, 10, 'RC poles', 'response.order', ('2','3','4','5','6'), '3')
+        coupled = self._add_check(amp_f, 11, 'AC coupling', 'response.ac_coupled', True)
+        self._coupling_entry = self._add_entry(amp_f, 12, 'Coupling time (us)', 'response.coupling_us', .3, self._apply_amp)
+        self._response_widgets = (shaping, order, coupled)
         self._eff_gain_var = tk.StringVar(value='Effective gain: +1.00x')
-        ttk.Label(amp_f, textvariable=self._eff_gain_var, wraplength=280).grid(row=8, column=0, columnspan=2, sticky='w', padx=4)
+        ttk.Label(amp_f, textvariable=self._eff_gain_var, wraplength=280).grid(row=13, column=0, columnspan=2, sticky='w', padx=4)
         ttk.Button(amp_f, text='Apply Amplifier', command=self._apply_amp).grid(
-            row=9, column=0, columnspan=2, sticky='ew', padx=4, pady=4)
+            row=14, column=0, columnspan=2, sticky='ew', padx=4, pady=4)
 
         # Wiring & ADS Presence
         wire_f = ttk.LabelFrame(self.inner, text='Routing & Virtual ADS')
         wire_f.pack(fill='x', padx=6, pady=4)
-        self._add_combo(wire_f, 0, 'Amp Input', 'wire.amp_input', ('attenuator', 'pulser', 'none'), 'attenuator')
-        self._add_combo(wire_f, 1, 'C1 (SDK idx 0)', 'wire.c1_input', ('amp', 'pulser', 'attenuator', 'none'), 'amp')
-        self._add_combo(wire_f, 2, 'C2 (SDK idx 1)', 'wire.c2_input', ('amp', 'pulser', 'attenuator', 'none'), 'none')
+        self._add_combo(wire_f, 0, 'Amp Input', 'wire.amp_input', Wiring.VALID_AMP_INPUTS, 'attenuator')
+        self._add_combo(wire_f, 1, 'C1 (SDK idx 0)', 'wire.c1_input', Wiring.VALID_ADC_INPUTS, 'amp')
+        self._add_combo(wire_f, 2, 'C2 (SDK idx 1)', 'wire.c2_input', Wiring.VALID_ADC_INPUTS, 'none')
         ttk.Button(wire_f, text='Apply Routing', command=self._apply_wiring).grid(
             row=3, column=0, columnspan=2, sticky='ew', padx=4, pady=4)
         self._mismatch_var = tk.StringVar(value='')
@@ -196,6 +226,44 @@ class EquipmentPanel(ttk.Frame):
         ttk.Label(self.inner, textvariable=self._draft_var, foreground='#1d4ed8', wraplength=330).pack(
             fill='x', padx=6, pady=2)
         ttk.Label(self.inner, textvariable=self.status_var, wraplength=330).pack(fill='x', padx=6, pady=4)
+
+    def _update_control_states(self):
+        if not hasattr(self, '_response_widgets'): return
+        rc = self._vars['response.model'].get() == 'rc'
+        for widget in self._legacy_tail_widgets: widget.configure(state='disabled' if rc else 'normal')
+        for widget in self._response_widgets:
+            widget.configure(state=('readonly' if isinstance(widget, ttk.Combobox) else 'normal') if rc else 'disabled')
+        self._coupling_entry.configure(state='normal' if rc and self._vars['response.ac_coupled'].get() else 'disabled')
+        mono = self._vars['detector.energy_distribution'].get() == 'mono'
+        self._energy_mono.configure(state='normal' if mono else 'disabled')
+        for widget in self._energy_bounds: widget.configure(state='disabled' if mono else 'normal')
+        self._hv_entry.configure(state='normal' if self._vars['detector.hv_enabled'].get() else 'disabled')
+
+    def _apply_detector(self):
+        try:
+            patch = {'detector': {
+                'enabled': bool(self._vars['detector.enabled'].get()),
+                'mode': self._vars['detector.mode'].get(),
+                'rate_hz': self._float('detector.rate_hz'),
+                'energy_distribution': self._vars['detector.energy_distribution'].get(),
+                'energy_kev': self._float('detector.energy_kev'),
+                'energy_min_kev': self._float('detector.energy_min_kev'),
+                'energy_max_kev': self._float('detector.energy_max_kev'),
+                'photoelectron_statistics': bool(self._vars['detector.photoelectron_statistics'].get()),
+                'hv_enabled': bool(self._vars['detector.hv_enabled'].get()),
+                'hv_v': self._float('detector.hv_v'),
+            }}
+            self._submit_equipment(patch, self.DETECTOR_KEYS, 'Detector')
+        except ValueError as exc:
+            self.status_var.set(f'Invalid detector draft (not applied): {exc}')
+
+    def _apply_demo(self):
+        equipment = asdict(preset('scintillation-demo').equipment)
+        values = self._extract_acknowledged({'equipment': equipment})
+        # Set drafts first so request generations protect edits made in flight.
+        for key, value in values.items():
+            if key in self._vars: self._vars[key].set(value)
+        self._submit_equipment(equipment, set(self._vars), 'Scintillation demo')
 
     def _float(self, key):
         return float(str(self._vars[key].get()).strip())
@@ -256,7 +324,14 @@ class EquipmentPanel(ttk.Frame):
                 'input_polarity': int(self._vars['amp.polarity'].get()),
                 'coarse_gain': self._float('amp.coarse_gain'),
                 'fine_gain': self._float('amp.fine_gain'),
-                'undershoot_fraction': self._float('amp.undershoot_fraction'),
+                'undershoot_fraction': 0.0 if self._vars['response.model'].get() == 'rc' else self._float('amp.undershoot_fraction'),
+                'response': {
+                    'model': self._vars['response.model'].get(),
+                    'shaping_tau_s': self._float('response.shaping_us') * 1e-6,
+                    'order': int(self._vars['response.order'].get()),
+                    'ac_coupled': bool(self._vars['response.ac_coupled'].get()),
+                    'coupling_tau_s': self._float('response.coupling_us') * 1e-6,
+                },
                 'undershoot_tau_s': self._float('amp.undershoot_tau_us') * 1e-6,
                 'rail_v': self._float('amp.rail_v'),
                 'baseline_v': self._float('amp.baseline_v'),
@@ -329,6 +404,7 @@ class EquipmentPanel(ttk.Frame):
         finally:
             self._syncing = False
         self._update_draft_label()
+        self._update_control_states()
         if hasattr(self, 'status_var'):
             self.status_var.set('Reverted draft edits to server-acknowledged values')
 
@@ -340,7 +416,16 @@ class EquipmentPanel(ttk.Frame):
         amp = eq.get('amplifier', {})
         w = eq.get('wiring', {})
         n = eq.get('noise', {})
+        d = eq.get('detector', {})
+        response = amp.get('response', {})
+        detector_defaults = asdict(Detector())
         return {
+            **{'detector.'+key: d.get(key,detector_defaults[key]) for key in EquipmentPanel.DETECTOR_KEYS_FIELDS},
+            'response.model': response.get('model','legacy'),
+            'response.shaping_us': f"{response.get('shaping_tau_s', .3e-6)*1e6:g}",
+            'response.order': str(response.get('order',3)),
+            'response.ac_coupled': bool(response.get('ac_coupled',True)),
+            'response.coupling_us': f"{response.get('coupling_tau_s', .3e-6)*1e6:g}",
             'pulser.enabled': bool(p.get('enabled', True)),
             'pulser.mode': str(p.get('mode', 'periodic')),
             'pulser.rate_hz': f"{p.get('rate_hz', 100.0):g}",
@@ -389,6 +474,10 @@ class EquipmentPanel(ttk.Frame):
         finally:
             self._syncing = False
         self._update_draft_label()
+        self._update_control_states()
+        if hasattr(self, '_pmt_gain_var'):
+            detector = Detector(**snap.get('equipment', {}).get('detector', {}))
+            self._pmt_gain_var.set(f'Acknowledged PMT gain: {detector.gain:.3g}' if detector.enabled else 'Detector off')
 
         eq = snap.get('equipment', {})
         amp = eq.get('amplifier', {})

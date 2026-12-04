@@ -4,6 +4,7 @@ import tkinter as tk
 from tkinter import ttk
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 from matplotlib.figure import Figure
+from ..models import Wiring
 
 
 class ReferenceScopePanel(ttk.LabelFrame):
@@ -20,7 +21,7 @@ class ReferenceScopePanel(ttk.LabelFrame):
         ttk.Label(bar, text='Tap').grid(row=0, column=0, padx=3)
         self.tap_var = tk.StringVar(value='adc_c1')
         box = ttk.Combobox(bar, textvariable=self.tap_var, state='readonly', width=10,
-                          values=('pulser', 'attenuator', 'amp', 'adc_c1', 'adc_c2'))
+                          values=Wiring.VALID_TAPS)
         box.grid(row=0, column=1, padx=3, pady=3)
         box.bind('<<ComboboxSelected>>', lambda _e: self.request_once())
         ttk.Label(bar, text='Window (us)').grid(row=0, column=2, padx=3)

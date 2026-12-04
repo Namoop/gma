@@ -69,6 +69,21 @@ source activity in becquerels. Detector disabled stops these arrivals. Virtual
 HV disabled leaves arrivals running but gives zero multiplied PMT charge.
 These settings do not operate any real high-voltage hardware.
 
+## Minimal GUI controls
+
+Restart the emulator service and GUI to load the new controls. Click
+**Use scintillation demo settings** to apply the detector, RC amplifier and C1
+routing together. The reference scope then shows recent bipolar pulse previews.
+
+The Detector / PMT group exposes interaction rate/timing, deposited-energy
+mode/value/bounds, photoelectron statistics and virtual HV. The amplifier group
+adds response model, shaping time, pole count and AC-coupling time. Legacy
+undershoot controls are disabled in RC mode; Apply submits zero legacy
+undershoot atomically. PMT is available in routing and reference-scope choices.
+Edits remain drafts until Apply and are reconciled with server acknowledgements.
+Advanced calibration/grid parameters and full profile management remain
+headless; ordinary Apply preserves their current values.
+
 ## Effective physics
 
 For deposited energy E in keV:

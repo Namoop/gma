@@ -174,6 +174,9 @@ class BenchApp:
         eq = snap.get('equipment', {})
         pulser = eq.get('pulser', {})
         src_state = f"{pulser.get('mode', '?')}@{pulser.get('rate_hz', 0):.0f}Hz" if pulser.get('enabled') else 'OFF'
+        detector = eq.get('detector', {})
+        if detector.get('enabled'):
+            src_state = f"detector {detector.get('mode')}@{detector.get('rate_hz', 0):g}Hz" + (' (HV off)' if not detector.get('hv_enabled', True) else '')
         ads = 'PRESENT' if snap.get('present') else 'ABSENT'
         client = 'OPEN' if snap.get('device_open') else 'IDLE'
         self.banner_var.set(
