@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gma"
+version = "0.1.0"
+description = "Headless pulse acquisition, analysis, and recording"
+requires-python = ">=3.11"
+dependencies = ["numpy>=1.24", "scipy>=1.10"]
+
+[project.optional-dependencies]
+test = ["pytest>=7"]
+gui = ["PySide6>=6.8,<6.12", "pyqtgraph>=0.14,<0.15", "matplotlib>=3.7"]
+gui-test = ["pytest>=7", "pytest-qt>=4.5,<5"]
+
+[project.scripts]
+gma = "gma.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["gma", "gma.*", "gma_emulator", "gma_emulator.*"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests/unit", "tests/integration"]

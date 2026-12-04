@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "seed": 42,
+  "stage": "pulser_output",
+  "initial": {"noise": {"baseline_rms_v": 0}},
+  "pulses": [
+    {"id": 1, "time_ns": 100000000, "amplitude_v": 0.4, "width_ns": 1000, "rise_ns": 50, "fall_ns": 50},
+    {"id": 2, "time_ns": 300000000, "amplitude_v": 0.6, "width_ns": 1000, "rise_ns": 50, "fall_ns": 50}
+  ],
+  "actions": [
+    {"at_ns": 200000000, "op": "equipment", "patch": {"attenuator": {"attenuation_db": 10}}},
+    {"at_ns": 400000000, "op": "present", "present": false},
+    {"at_ns": 500000000, "op": "present", "present": true},
+    {"at_ns": 500000000, "op": "marker", "label": "reconnected"}
+  ]
+}

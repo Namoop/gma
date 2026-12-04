@@ -1,0 +1,18 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+.venv/
+DebugErc.log
+
+# Separate historical repository and local agent working documents
+/legacy/
+/agent/
+
+# Local environment/configuration and generated benchmark outputs
+/.agents/
+/.codex/
+/.aws/
+/benchmarks/results/

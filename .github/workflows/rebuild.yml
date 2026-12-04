@@ -1,0 +1,60 @@
+name: Rebuild and desktop
+on: [push, pull_request, workflow_dispatch]
+
+jobs:
+  portable:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ['3.11', '3.14']
+    runs-on: ${{ matrix.os }}
+    env:
+      QT_QPA_PLATFORM: offscreen
+      QT_QPA_PLATFORMTHEME: ''
+      QT_QPA_PLATFORMTHEME_QT6: ''
+      QT_STYLE_OVERRIDE: Fusion
+      PYTEST_QT_API: pyside6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install -c gui-constraints.txt '.[test,gui,gui-test]' wheel
+      - name: Independent headless contracts
+        run: python -m pytest tests/unit tests/integration --ignore=tests/integration/test_waveforms_service.py --ignore=tests/integration/test_headless_tools.py --ignore=tests/integration/test_emulator_launcher.py -q
+      - name: Qt event loop and resource bounds
+        run: python -m pytest tests/gui -q
+      - name: Build installed package
+        run: python -m pip wheel . --no-deps --no-build-isolation --wheel-dir dist
+      - name: Installed CLI smoke
+        run: |
+          gma config
+          gma demo package-smoke.sqlite --export package-smoke.csv
+          gma inspect package-smoke.sqlite
+      - name: Installed Qt launch, scaling, and shutdown
+        run: python tests/desktop/package_smoke.py --scale 2
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheel-${{ matrix.os }}-${{ matrix.python }}
+          path: dist/*.whl
+
+  joint-service:
+    runs-on: ubuntu-latest
+    env:
+      QT_QPA_PLATFORM: offscreen
+      QT_QPA_PLATFORMTHEME: ''
+      QT_QPA_PLATFORMTHEME_QT6: ''
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - run: python -m pip install -c gui-constraints.txt '.[test,gui]'
+      - name: Explicit mock DWF boundary
+        if: ${{ hashFiles('src/gma_emulator/server.py') != '' }}
+        run: python -m pytest tests/integration/test_waveforms_service.py tests/integration/test_headless_tools.py tests/integration/test_emulator_launcher.py -q
+      - name: Installed Qt with managed emulator
+        run: |
+          xvfb-run -a python tests/desktop/emulator_smoke.py
+          xvfb-run -a python tests/desktop/emulator_smoke.py --close-controls-first
