@@ -1,323 +1,267 @@
 # GMA
 
-GMA now has a headless acquisition/analysis API, an injectable WaveForms adapter,
-transactional recording, a command-line client, and an optional Qt desktop GUI
-using PySide6 and PyQtGraph.
-The rebuilt client has been exercised against the independent emulator service;
-physical instrument acceptance is still pending.
+GMA is a pulse-height acquisition, analysis, and recording toolkit for Digilent WaveForms instruments. It provides a headless Python API, transactional SQLite storage, atomic CSV export and strict CSV import, a command-line interface (`gma`), an optional Qt desktop application (PySide6 and PyQtGraph), and a standalone virtual hardware emulator (`gma_emulator`).
 
-The two original application files remain unchanged at the repository root under
-the coordination contract. New application code lives in `src/gma/`.
+## Quick Setup
 
-## Run the headless example
+Requires **Python 3.11 or later**. Hardware acquisition uses the Digilent WaveForms SDK (`dwf`); the headless tools, desktop GUI with the emulator, and test suites work without physical hardware.
 
-Python 3.11 or later, NumPy, and SciPy are required. From the repository root:
-
-```bash
-PYTHONPATH=src python3 -m gma demo /tmp/gma-demo.sqlite --export /tmp/gma-demo.csv
-PYTHONPATH=src python3 -m gma inspect /tmp/gma-demo.sqlite
-PYTHONPATH=src python3 -m gma export /tmp/gma-demo.sqlite /tmp/gma-another-export.csv
-```
-
-Choose a new recording path for each run: existing recordings are never
-overwritten. The demo contains three analytic software fixtures, not a detector
-simulation or hardware performance measurement. Its expected pulse heights are
-0.2, 0.7, and 0.8 V at elapsed host-receipt times 0.1, 0.2, and 1.0 s, followed
-by silence until 3 s.
-
-Alternatively, install with `python3 -m pip install -e '.[test]'` and use the
-`gma` command. Packaging includes the analysis application and emulator service.
-
-## Run the desktop client or record from hardware
-
-Install the desktop into a virtual environment. The tested GUI dependencies are
-pinned in `gui-constraints.txt`; headless installation needs no GUI packages.
+### 1. Create and activate a virtual environment
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
+```
+
+On Windows PowerShell, activate with:
+
+```powershell
+.venv\Scripts\Activate.ps1
+```
+
+### 2. Install dependencies
+
+Choose either the headless installation or the full desktop installation (pinned GUI dependencies are stored in [gui-constraints.txt](gui-constraints.txt)):
+
+```bash
+# Headless core and test runner (NumPy, SciPy, pytest)
+python -m pip install -e '.[test]'
+
+# Full desktop GUI, emulator plotting, and GUI test dependencies
 python -m pip install -c gui-constraints.txt -e '.[gui,test,gui-test]'
+```
+
+> [!NOTE]
+> The emulator's interactive equipment window (`gma gui --emulator` and `python -m gma_emulator`) also requires Python's standard-library `tkinter` package on your system.
+
+## Basic Usage
+
+### Run the offline demo (no hardware required)
+
+Record three deterministic synthetic captures (`0.2`, `0.7`, and `0.8` V at `0.1`, `0.2`, and `1.0` s on a virtual clock ending at `3.0` s), inspect the resulting SQLite recording, and export events to CSV:
+
+```bash
+gma demo /tmp/gma-demo.sqlite --export /tmp/gma-demo.csv
+gma inspect /tmp/gma-demo.sqlite
+gma export /tmp/gma-demo.sqlite /tmp/gma-copy.csv
+```
+
+Always pass an unused file path when creating a recording: existing SQLite recordings are never overwritten.
+
+### Launch the desktop GUI
+
+```bash
+# Launch the Qt GUI for hardware acquisition and offline file review
 gma gui
-```
 
-On Windows activate with `.venv\Scripts\Activate.ps1` in PowerShell.
-Source-checkout commands are also available with the environment activated:
-
-```bash
-PYTHONPATH=src python3 -m gma gui
-PYTHONPATH=src python3 -m gma devices
-PYTHONPATH=src python3 -m gma config > /tmp/gma-settings.json
-PYTHONPATH=src python3 -m gma record /tmp/gma-run.sqlite --config /tmp/gma-settings.json --seconds 10
-```
-
-`devices` enumerates the native SDK without opening an instrument. `record` and
-the GUI's Start action use native hardware by default. The SDK is loaded only
-when needed. Edit the versioned settings file for CLI acquisition, or use the
-GUI's editable settings panel. Default wiring is physical C1, SDK channel 0.
-Choose an unused recording filename for each run. The GUI can open SQLite
-recordings and import supported CSVs while acquisition continues independently.
-Global Stop always targets that acquisition. Waveform, Histogram, Rate, and
-Events tabs use bounded background queries and persistent plot items. Acquisition
-settings lock during each run; display binning and rate settings remain editable.
-Effective sample rate, sample count, range, and offset appear separately.
-
-Freeze affects presentation only. Selecting an event loads retained raw and
-processed samples through the headless service; long previews preserve peaks.
-Events are fetched in pages rather than materialized as table widgets. Data CSV
-exports bind to their selected source and committed cutoff; PNG/SVG plot exports
-include source/view metadata. File choosers stay nonmodal so Stop remains usable.
-Closing waits asynchronously for drain and persistence. Unresolved captures require
-recovery or an explicit, audited discard decision.
-
-The Waveform tab overlays 1–16 recent captures (five by default), including raw
-and processed traces. Clear traces resets the displayed history without stopping
-acquisition or removing events; Latest capture restores the recent history.
-The Histogram tab includes the latest pulse, and Rate shows a numeric CPS/CPM
-readout. Time base and sample count stay synchronized; time-base requests round
-to the nearest whole sample and effective settings show the accepted span.
-
-Enable **Live CSV exports** to write automatically every 120 seconds, or choose
-another interval/folder. Files contain successive, non-overlapping committed
-sequence ranges from the acquisition session, even while reviewing another file.
-Stop/close flushes the remaining tail, including captures subsequently recovered.
-Export never stops acquisition or clears the recording. Failed exports pause for
-Retry exports; the SQLite recording remains authoritative. This replaces the
-legacy stop/export/clear/restart cycle and optional live CSV append.
-
-Recent full analysis frames use a separate bounded cache: at most 16 frames and
-16 MiB of array references per session. Large frames can reduce the available
-overlay count. Display previews share an 8,192-point budget across all traces
-for each raw/processed channel. Recent live previews work with raw retention off;
-reopened files can display only waveforms actually retained in their recording.
-
-The GUI has been exercised on Linux, Python 3.14, PySide6 6.11.2, and PyQtGraph
-0.14.0. The CI matrix covers Windows/macOS/Linux and Python 3.11/3.14, but its
-remote results and physical instrument acceptance remain pending. See
-[GUI implementation report](agent/reviews/GUI_IMPLEMENTATION_REPORT.md) for verification scope.
-
-## Use the independent emulator
-
-With the desktop dependencies installed, launch the analysis GUI and its emulator
-with one command:
-
-```bash
+# Launch both the Qt analysis GUI and the virtual equipment/scope bench (Linux/macOS)
 gma gui --emulator
 ```
 
-This opens **both windows**: the Qt analysis GUI labeled **MOCK · pulser-fixture**
-and the emulator's equipment controls/reference scope. Both connect to one private
-service. Use Start/Stop normally. Closing the equipment window alone leaves
-acquisition running; closing the analysis GUI finishes saving, closes its equipment
-window, and stops its private service. Each launch uses its own socket and leaves
-other benches alone. No desktop shortcut is created.
-
-Both-window mode needs Tkinter in addition to the desktop Python dependencies;
-Matplotlib is installed by the GUI extra for the equipment window. For an
-analysis window with a headless emulator, use `gma gui --emulator --no-controls`.
-
-Choose a preset/seed or attach to an existing service:
+### Acquire from WaveForms hardware
 
 ```bash
-gma gui --emulator --preset manual-linear --seed 42
-gma gui --emulator --endpoint /tmp/gma-bench.sock
+# List connected WaveForms devices without opening them
+gma devices
+
+# Generate an editable default configuration file
+gma config > /tmp/gma-settings.json
+
+# Record for 10 seconds to a new SQLite file
+gma record /tmp/gma-run.sqlite --config /tmp/gma-settings.json --seconds 10
 ```
 
-An explicit endpoint attaches without starting, resetting, or stopping that
-service. Preset/seed overrides apply only to newly started services. A failed
-connection reports an error and never falls back to hardware. The emulator's
-current Unix-socket transport supports Linux/macOS; Windows emulator transport
-remains separate work. From a source checkout the equivalent command is
-`PYTHONPATH=src python -m gma gui --emulator`.
+From a source checkout with dependencies installed, you can also invoke the module directly via `PYTHONPATH=src python3 -m gma ...`.
 
-For separate bench control, the emulator-owned service can still be launched in
-another terminal:
+---
+
+## Desktop GUI
+
+The Qt workspace (`gma gui`) runs acquisition, analysis, and storage off the UI thread while keeping controls responsive:
+
+- **Workspace tabs**: **Waveform** (overlays 1–16 recent raw/processed captures, 5 by default), **Histogram** (with latest-pulse preview), **Rate** (numeric CPS/CPM readout and history), and **Events** (paged event table with per-event retained waveform inspection).
+- **Concurrent acquisition and review**: Open existing SQLite recordings or import supported CSV files in the source selector while hardware acquisition continues in the background. **Stop** (`Ctrl+.`) always targets the active acquisition.
+- **Settings and readback**: Acquisition parameters lock during a run while display binning and rate settings remain editable. Accepted instrument settings (`sample_rate_hz`, `buffer_samples`, `range_v`, `offset_v`) are shown separately from requested values.
+- **Plot and view controls**: **Freeze view** (`Space`), **Fit** (`F`), **Autoscale**, **Clear traces**, **Latest capture**, **Appearance** (`System`, `Light`, `Dark`), **Waveform refresh** (`10`, `20`, `30` Hz), and a **Diagnostics** dock.
+- **Exports**: Export bounded data CSVs and PNG/SVG plots (with source and view metadata) via nonmodal file dialogs. Enable **Live CSV exports** in the sidebar to write successive, non-overlapping sequence files on a configurable interval (default `120` s) without interrupting acquisition.
+- **Pending capture protection**: On storage or overload errors, or if unpersisted captures remain on close, **Recover pending** retries persistence into the authoritative SQLite recording before exit or requires an explicit audited discard.
+
+---
+
+## CLI Reference
+
+### `gma` commands
+
+```text
+gma [-h] {demo,config,gui,devices,record,inspect,export} ...
+```
+
+| Command | Arguments & Options | Description |
+| :--- | :--- | :--- |
+| `demo` | `recording` `[--export CSV_PATH]` | Record three deterministic analytic captures without hardware; optionally export to CSV. |
+| `config` | *(none)* | Print the default `schema_version: 1` configuration as JSON to stdout. |
+| `devices` | *(none)* | Enumerate native WaveForms devices (`FDwfEnum`) without opening an instrument. |
+| `record` | `recording` `[--config CONFIG]` `[--seconds SECONDS]` `[--device-index DEVICE_INDEX]` `[--settle-s SETTLE_S]` `[--export CSV_PATH]` | Acquire from WaveForms hardware (or an injected device) and print the final snapshot JSON. |
+| `inspect` | `recording` | Print recording metadata, run configuration, and diagnostic counters as JSON. |
+| `export` | `recording` `destination` | Atomically export a committed recording snapshot to a CSV file. |
+| `gui` | `[--emulator]` `[--no-controls]` `[--endpoint ENDPOINT]` `[--preset PRESET]` `[--seed SEED]` | Launch the Qt desktop application. |
+
+#### `record` options
+
+- `recording`: Destination SQLite file path (must not already exist).
+- `--config CONFIG`: Path to a `schema_version: 1` JSON configuration file (defaults to `RunConfig()`).
+- `--seconds SECONDS`: Acquisition duration in seconds (default: `10`).
+- `--device-index DEVICE_INDEX`: Native WaveForms device index (default: `-1`, auto-select).
+- `--settle-s SETTLE_S`: Analog settling wait after configuration in seconds (default: `2.0`).
+- `--export CSV_PATH`: Export committed captures to CSV after the recording completes cleanly.
+
+#### `gui` options
+
+- `--emulator`: Start a private `gma_emulator` service and connect the Qt GUI (`MOCK · <preset>`) alongside the emulator's equipment/scope window. Uses Unix domain sockets (Linux/macOS) and never falls back to physical hardware.
+- `--no-controls`: With `--emulator`, open only the Qt analysis window without the Tk equipment/scope window.
+- `--endpoint ENDPOINT`: With `--emulator`, attach to an already-running emulator socket instead of spawning a private service, and leave it running when the GUI closes.
+- `--preset PRESET`: Emulator profile preset for a newly started private service (default: `pulser-fixture`). Cannot be combined with `--endpoint`.
+- `--seed SEED`: PRNG seed for a newly started private service (default: `42`). Cannot be combined with `--endpoint`.
+
+### Emulator CLI (`gma_emulator`)
+
+The virtual WaveForms bench can also be run and controlled independently via `python3 -m gma_emulator`:
 
 ```bash
-PYTHONPATH=src python3 -m gma_emulator.server --endpoint /tmp/gma-bench.sock
+# Launch the standalone equipment GUI (spawns its own server)
+python3 -m gma_emulator --preset manual-linear
+
+# Run only the headless simulation service and write an experiment bundle
+python3 -m gma_emulator --headless --preset manual-pulser --record /tmp/bench-run
 ```
 
-Application/harness injection uses the agreed DWF boundary. For example, with
-`PYTHONPATH=src` set, a launcher can call:
+#### `python3 -m gma_emulator` options
+
+- `--headless`: Run the simulation service without Tkinter/Matplotlib.
+- `--endpoint ENDPOINT`: Unix socket path (defaults to `$XDG_RUNTIME_DIR/gma-emulator.sock` or a per-user `/tmp` path).
+- `--preset PRESET`: Simulation profile preset (default: `pulser-fixture`). Available presets:
+  - `pulser-fixture`, `manual-pulser`, `manual-linear`, `legacy-c2`, `quiet`, `amplifier-saturation`, `adc-overrange`, `threshold-overload`, `bipolar-demo`, `scintillation-demo`
+- `--seed SEED`: Simulation PRNG seed (default: `42`).
+- `--record RECORD`: Output directory for the emulator's truth-recording bundle (`manifest.json`, `profile.json`, JSONL logs, optional waveforms).
+
+Additional options are forwarded to `gma_emulator.server`, which can also be invoked directly:
+
+```bash
+python3 -m gma_emulator.server \
+  --endpoint /tmp/gma-bench.sock \
+  --preset pulser-fixture \
+  --seed 42 \
+  --trace-level standard
+```
+
+`gma_emulator.server` additionally accepts:
+- `--profile PROFILE`: Path to a JSON profile file (overrides `--preset` and `--seed`).
+- `--output OUTPUT`: Write a final summary JSON file on graceful shutdown.
+- `--trace-level {summary,standard,full}`: Truth-recording detail level (default: `standard`).
+- `--call-ms CALL_MS`, `--configure-ms CONFIGURE_MS`, `--transfer-ms TRANSFER_MS`: Synthetic IPC/SDK latency parameters in milliseconds (default: `0`).
+
+#### Controlling a running emulator (`gma_emulator.control`)
+
+```bash
+python3 -m gma_emulator.control [--endpoint ENDPOINT] <action>
+```
+
+Supported actions:
+- `status`: Print the current server snapshot JSON.
+- `source '<json>'`: Patch source settings (for example `'{"rate_hz":100,"wired_channel":0}'`).
+- `equipment '<json>'`: Patch equipment settings (for example `'{"attenuator":{"attenuation_db":10}}'`).
+- `present {on,off}`: Simulate device connect/disconnect.
+- `observe-start [--label LABEL]` / `observe-end`: Mark an observation window.
+- `scope [--tap {pulser,attenuator,amp,adc_c1,adc_c2}] [--window-us US]`: Capture a reference scope preview (default window: `5.0` µs).
+- `apply <file>`: Load a scenario JSON file (up to 48 KiB) with an explicit experiment reset.
+- `reset-experiment`: Reset the experiment state and rotate the recording bundle.
+- `shutdown`: Stop the emulator service gracefully.
+
+To inject the emulator directly into Python code or test harnesses without native hardware fallback:
 
 ```python
 from gma.cli import main
 from gma.devices.waveforms import WaveFormsDevice
 from gma_emulator.dwf_adapter import connect
 
-print("MOCK DEVICE ONLY: /tmp/gma-bench.sock")
-main(["record", "/tmp/gma-mock.sqlite", "--seconds", "5"],
-     device_factory=lambda: WaveFormsDevice(
-         library_factory=lambda: connect("/tmp/gma-bench.sock", timeout_s=0.5),
-         settle_s=0))
+main(
+    ["record", "/tmp/gma-mock.sqlite", "--seconds", "5"],
+    device_factory=lambda: WaveFormsDevice(
+        library_factory=lambda: connect("/tmp/gma-bench.sock", timeout_s=0.5),
+        settle_s=0,
+    ),
+)
 ```
 
-The same `device_factory` can be passed to `gma.gui.app.main()` for a mock GUI,
-with `backend_label="MOCK"`. The label stays visible while reviewing files.
-A failed injected
-connection never falls back to hardware. The core imports no emulator IPC.
+---
 
-The joint checks cover the baseline periodic-pulser path. The separate
-[emulator implementation review](agent/reviews/EMULATOR_IMPLEMENTATION_REVIEW.md) identifies
-unresolved issues in later equipment-control, noise/comparator, and truth-recording
-features. Passing GMA integration tests does not sign off those emulator features
-or make their output a calibrated performance reference.
+## Headless API, Configuration, and Data Formats
 
-## Test the rebuild
+### Python API (`gma.api`)
+
+`gma.api` exports `Session`, `AcquisitionConfig`, `ProcessingConfig`, `RunConfig`, `create_session`, `open_recording`, `open_csv`, `export_csv`, `import_csv`, `Recording`, and `CsvDataset` without loading Qt, Tkinter, Matplotlib, or the WaveForms SDK.
+
+- **Session lifecycle**: Each `Session` owns one injected `Device` (implementing `gma.devices.interface.Device`) on a dedicated owner thread. `start()` and `request_stop()` return futures; `wait()` joins the owner thread and returns the run status. `session.effective_config` exposes the immutable accepted settings, and `session.snapshot()` returns an immutable display snapshot.
+- **Failure recovery**: On overload or storage failure, valid captures remain in bounded in-memory recovery state (`session.recovery_captures()`). Calling `session.retry_persistence()` performs an idempotent retry into the original SQLite recording.
+
+### Default Configuration (`RunConfig`)
+
+- **Acquisition (`AcquisitionConfig`)**: `channel=0` (physical `C1`), `sample_rate_hz=100_000_000.0`, `buffer_samples=500`, `range_v=5.0`, `offset_v=0.0`, `trigger_level_v=0.1`, `trigger_slope="rise"`, `capture_timeout_s=0.25`.
+- **Processing (`ProcessingConfig`)**: `height_mode="maximum"` (`"maximum"` or `"baseline"`), `polarity=1` (`1` or `-1`), `baseline_samples=32`, `bandpass_hz=None`, `filter_order=2`. Optional causal Butterworth filtering designs SOS coefficients once per run and initializes zero filter state per capture. Nonfinite captures are recorded as rejected; rail contact is flagged as possible clipping while remaining accepted.
+- **Histogram, rates, and buffering (`RunConfig`)**: 100 half-open histogram bins over `[0, 1)` V (configurable up to 10,000 bins; underflow and overflow tracked explicitly), `rate_bin_s=1.0`, `rate_history_bins=120`, `preview_samples=500`, `queue_captures=32`, `queue_bytes=8_000_000`, `delivery_timeout_s=1.0`, `retain_waveforms=True`.
+
+### SQLite Recordings and CSV Datasets
+
+- **SQLite (`schema_version = 1`)**: Uses WAL mode with `FULL` synchronous commits per capture, storing requested/effective configuration, event records, optional little-endian `float64` waveform blobs, device identity, and diagnostic counters. Host monotonic receipt time determines elapsed time, with UTC labels derived from the initial UTC/monotonic correlation. Keep database and `-wal`/`-shm` sidecar files together when backing up or inspecting an active or crashed recording.
+- **CSV export (`schema_version = 1`)**: Atomic temporary-file write + `fsync` + `os.replace` over a consistent committed SQLite snapshot. Columns: `schema_version`, `run_id`, `sequence`, `elapsed_time_s`, `host_received_utc`, `timestamp_source`, `pulse_height_V`, `quality_flags`.
+- **CSV import (`import_csv` / `open_csv`)**: Strictly validates supported schemas without inferring columns: `("pulse_height_V",)`, `("elapsed_time_s",)`, `("elapsed_time_s", "pulse_height_V")`, `("timestamp", "elapsed_time_s")`, `("timestamp", "elapsed_time_s", "pulse_height_V")`, and full `gma` CSV exports. `open_csv` enforces a 50 MiB default size limit and retains validated bytes and SHA-256 identity.
+
+---
+
+## Testing and Benchmarks
+
+### Running tests
 
 ```bash
-python -m pytest tests/unit tests/integration --ignore=tests/integration/test_waveforms_service.py --ignore=tests/integration/test_headless_tools.py --ignore=tests/integration/test_emulator_launcher.py -q
-python -m pytest tests/integration/test_waveforms_service.py tests/integration/test_headless_tools.py tests/integration/test_emulator_launcher.py -q
+# Core unit and integration tests (no GUI, native SDK, or socket service required)
+python -m pytest tests/unit tests/integration \
+  --ignore=tests/integration/test_waveforms_service.py \
+  --ignore=tests/integration/test_headless_tools.py \
+  --ignore=tests/integration/test_emulator_launcher.py -q
+
+# Emulator-backed integration tests (spawns local Unix-socket emulator processes)
+python -m pytest \
+  tests/integration/test_waveforms_service.py \
+  tests/integration/test_headless_tools.py \
+  tests/integration/test_emulator_launcher.py -q
+
+# Qt GUI test suite (offscreen rendering)
 python -m pytest tests/gui -q
+
+# Emulator unit tests
+python -m unittest discover -s tests/emulator -v
+
+# Opt-in desktop smoke checks (requires a display)
 python tests/desktop/smoke.py --preview /tmp/gma-desktop.png
+python tests/desktop/package_smoke.py --scale 2
+python tests/desktop/emulator_smoke.py
 ```
 
-The first command needs no GUI, native SDK, or service. The second starts a
-separate emulator process and requires local Unix-socket permissions. It checks
-device ownership, cancellation, disconnects, and sequential legacy/rebuild clients
-on the same bench. The desktop test is opt-in, needs a display, and opens test
-windows with synthetic captures only. The Qt suite additionally covers pending
-data protection, audited discard, delayed shutdown/preferences, stale requests,
-million-row paging, themes, precision, and nonmodal dialogs. Its conftest selects
-offscreen CPU rendering and disables host GTK themes; the desktop script uses
-the actual display. It does not require pytest-qt.
-
-Emulator-owned tests live separately in `tests/emulator/`.
-
-Run repeatable software benchmarks with:
+### Running benchmarks
 
 ```bash
 python3 benchmarks/gma/headless.py --events 1000 --repeats 7 --output /tmp/gma-benchmark.json
-python benchmarks/gma/gui.py --seconds 1800 --report /tmp/gma-gui-endurance.json
+python3 benchmarks/gma/gui.py --seconds 1800 --report /tmp/gma-gui-endurance.json
 ```
 
-These compare the unchanged legacy filter helper with cached filtering, full
-histogram computation with a precomputed-count snapshot, and complete synthetic
-acquisition-to-recording throughput. The Qt harness switches sources/tabs/binning,
-pages a million-row recording, overlaps slow exports, and measures event-loop
-delay, submission, paint cost, memory, and saved capture accounting for both
-500- and 65,536-sample buffers. Histogram snapshot timings exclude
-accumulation and rendering. None of these measure physical detector capacity.
+Additional storage, acquisition polling, offline CSV scaling, and emulator benchmarks live under `benchmarks/gma/` and `benchmarks/emulator/` (see [benchmarks/gma/README.md](benchmarks/gma/README.md)).
 
-## Headless API and recording semantics
+---
 
-`gma.api` exports `Session`, `AcquisitionConfig`, `ProcessingConfig`, `RunConfig`,
-`create_session`, `open_recording`, `open_csv`, `export_csv`, and `import_csv`. A device implementing
-`gma.devices.interface.Device` is injected into each session. All device methods
-run on one owner thread. `start()` and `request_stop()` return futures; `wait()`
-waits for cleanup and joins the owner. Clients must request stop and wait before
-exiting. Use a fresh session, device, recording path, and run ID for each run.
+## Repository Layout
 
-`session.effective_config` exposes immutable accepted settings. The WaveForms
-adapter disables AutoConfigure, resets once, applies settings, verifies readback,
-and uses explicit rearm after each completed frame. Idle host timeout windows
-keep the instrument armed. Normal triggering has no automatic trigger timeout.
-Native configuration allows two seconds for analog settling by default;
-`--settle-s` is an explicit override. SDK/transport calls themselves must return
-within their own bounds; a host capture timeout cannot preempt a blocked C call.
-Configuration/rearm and cached snapshot behavior follow the
-[Digilent SDK reference](https://digilent.com/reference/_media/waveforms_sdk_reference_manual.pdf).
-
-`snapshot()` returns immutable display data. Event storage is independent of
-snapshot reads. Histogram bins are all half-open, including the final bin; the
-uppermost edge contributes to overflow. Rates count accepted, finite analyzed
-captures per elapsed run interval, including empty intervals. They are not
-dead-time-corrected physical source rates. Partial-bin rates use actual elapsed
-exposure; an interval with zero exposure has no rate value.
-The default histogram has 100 bins over [0, 1) V; configuration supports up to
-10,000 bins. Underflow and overflow remain explicit in API snapshots.
-
-The default height is the maximum of the polarity-adjusted waveform. The optional
-baseline mode subtracts the mean of the configured leading samples before
-filtering and finding the maximum. The user must select a genuinely pulse-free
-baseline window. Optional causal Butterworth filtering uses coefficients designed
-once per run and zero initial state for each independent capture. Transient peak
-bias is not calibrated away. Nonfinite input is recorded as a rejected capture;
-rail contact is flagged as possible clipping but remains accepted.
-
-SQLite schema version 1 stores requested/effective settings, event records,
-optional raw little-endian float64 waveform blobs, run state, and final diagnostic
-counters, device identity, and SDK diagnostics. This implementation uses SQLite
-WAL and commits each capture with FULL synchronous mode before acknowledging
-persistence. Snapshot readers do not block capture commits; a long reader can
-temporarily increase WAL disk use. Preserve database/WAL sidecars together after
-a crash; do not copy only an active database file as a recording backup.
-Working memory includes the
-bounded queue, in-flight analysis/acquisition buffers, and bounded display data;
-storage grows with recorded events. The queue budget covers sample arrays in the
-queue, not total process memory.
-
-On overload or storage failure, the run fails visibly. Every valid received
-capture is either committed or retained in bounded in-memory recovery state,
-accessible through `recovery_captures()` after completion. `retry_persistence()`
-returns a future for an explicit idempotent retry into the original recording.
-Pending records are retired only after successful commit; conflicting duplicates
-fail. Recovery preserves the failed run state and original errors, and never
-restarts acquisition. The GUI exposes this as Recover pending and protects
-pending data on close. Recovery data is lost if the process exits; only committed
-records have SQLite durability guarantees. A crashed run remains marked running
-and must be treated as incomplete. Startup failures may leave a reserved,
-incomplete recording file for inspection.
-
-`open_recording(path)` provides read-only metadata, bounded event pages,
-independent waveform arrays, CSV export, and an offline display snapshot. Offline
-snapshot reconstruction scans events explicitly on a client worker; it is not
-part of the periodic display loop. An unfinalized recording with unknown total
-exposure can show its histogram but does not invent rates.
-
-Host monotonic receipt time determines elapsed time. UTC receipt labels are
-derived from the run's initial UTC/monotonic correlation, so wall-clock changes
-do not alter elapsed times. Device adapters must never substitute simulator truth
-for host receipt timing. The demo injects a virtual host clock for exact tests.
-
-CSV export reads a consistent committed snapshot, writes a temporary file,
-and replaces the destination only after a successful write. It never clears
-the recording or restarts acquisition. CSV schema version 1 includes run ID,
-sequence, elapsed/UTC timing, timestamp source, pulse height, and quality flags.
-CSV exports do not include waveforms or full configuration; retain the SQLite
-recording as the authoritative source.
-
-Strict CSV import supports the new export and declared legacy elapsed-time,
-height-only, and timestamp/elapsed headers. It returns analysis input records,
-not a reconstructed recording. Height-only imports remain untimed. Unsupported,
-mixed-schema, nonfinite, or out-of-order input fails with a row error instead
-of silently dropping scientific events.
-
-`open_csv(path)` additionally preserves the validated source bytes and SHA-256
-identity. Its export preserves every row and original timestamp text exactly.
-The default input limit is 50 MiB, configurable by a headless caller. CSV rate
-analysis needs per-event elapsed timestamps and an explicitly supplied observation
-duration; the final event is not assumed to mark the end of observation.
-Height-only imports remain valid histogram inputs. Mixed-schema files and files
-with overlapping/restarted timelines require an explicit correction before
-import, such as the existing reviewed corrected-session datasets.
-
-## Legacy application
-
-The original programs, lab manual, earlier data tooling and original Git
-history are preserved in the local `legacy/` directory. The original Python
-programs are byte-for-byte unchanged. This archive is excluded from the modern
-repository; legacy-specific comparisons require it to be present locally.
-
-The original GUI requires Digilent WaveForms and its SDK, NumPy, SciPy,
-Matplotlib, and Python with Tk support. Launch it with:
-
-```bash
-python3 legacy/pulse_height_analyzer_rate_count.py
-```
-
-On macOS, the WaveForms SDK framework may need to be copied into its expected
-location manually. The application is largely similar to RUT's code, except
-RUT additionally has the bias voltage monitor.
-
-See [TECHNICAL_PROPOSAL.md](agent/specs/TECHNICAL_PROPOSAL.md),
-[PARALLEL_BUILD_CONTRACT.md](agent/specs/PARALLEL_BUILD_CONTRACT.md), and
-[ISSUES_REVIEW.md](agent/reviews/ISSUES_REVIEW.md) for scope, integration ownership, and known
-legacy defects.
-
-## Repository organization
-
-The modern repository tracks `src/`, `tests/`, benchmark scripts/fixtures,
-packaging and CI. Generated benchmark results are ignored. `legacy/` contains
-the original independent Git repository; `agent/specs/` and `agent/reviews/`
-contain local AI working documents and are ignored by Git. Documentation links
-into `agent/` refer to those optional local notes.
+- `src/gma/`: Core acquisition, analysis, SQLite/CSV storage, CLI (`gma.cli`), public headless API (`gma.api`), device adapters (`gma.devices`), launchers (`gma.launchers`), and optional Qt desktop GUI (`gma.gui`).
+- `src/gma_emulator/`: Standalone WaveForms/pulser/amplifier simulation service, DWF ctypes adapter, equipment GUI, and control CLI (see [src/gma_emulator/README.md](src/gma_emulator/README.md)).
+- `tests/`: Unit, integration, Qt GUI, emulator, and desktop smoke test suites.
+- `benchmarks/`: Headless, GUI, storage, acquisition, and emulator benchmark scripts and fixtures.
+- `pyproject.toml` & `gui-constraints.txt`: Package metadata, optional extras, and pinned GUI dependency versions.
