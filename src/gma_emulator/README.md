@@ -115,3 +115,30 @@ event timestamp or a physical latency guarantee.
 
 See [headless implementation report](../../agent/reviews/HEADLESS_IMPLEMENTATION_REPORT.md)
 for complete semantics, numerical results and remaining performance limits.
+
+## Headless scintillation/PMT pulse response
+
+The `scintillation-demo` preset now provides deposited-energy/photoelectron/PMT
+charge generation followed by a causal, coupled RC amplifier response. It
+produces smooth positive lobes and negative recovery tails through the same
+signal evaluator used by the comparator and ADC. It is an uncalibrated effective
+model; its uniform deposited-energy distribution is not a Co-60 spectrum.
+
+```bash
+# Independent isolated pulses; creates a NEW directory, opens no GUI/device:
+PYTHONPATH=src python3 -m gma_emulator.response_demo --output /tmp/gma-pulses --plot
+# Streaming service for an explicitly injected DWF client:
+PYTHONPATH=src python3 -m gma_emulator.server --preset scintillation-demo \
+  --endpoint /tmp/gma-physical-bench.sock
+```
+
+Omit `--plot` for NumPy-only exports. `peaks.csv` contains untimed quantized C1
+heights; `waveforms.csv` contains diagnostic sample data at each stage. Source
+truth records charge, deposited energy and PMT gain independently of GMA's
+host-receipt event timing. Headless `equipment` patches can modify `detector`
+and nested `amplifier.response` settings; `scope --tap pmt` exposes the raw PMT
+voltage. Existing profiles default to the legacy response and detector disabled.
+
+See [implementation and validation](PULSE_RESPONSE.md) for
+commands, equations, timing/cohort semantics, examples and current limitations.
+No additional GUI work is included in this headless delivery.

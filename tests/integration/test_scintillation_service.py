@@ -52,6 +52,11 @@ def test_reproducible_isolated_waveform_export(tmp_path):
     assert first['waveforms_sha256']==second['waveforms_sha256']
     assert (a/'waveforms.csv').read_bytes()==(b/'waveforms.csv').read_bytes()
     assert all(t['charge_c']>0 and t['amplifier_min_v']<0 for t in first['traces'])
+    from gma.api import open_csv
+    dataset=open_csv(a/'peaks.csv')
+    assert len(dataset.events)==3
+    assert not dataset.has_elapsed_times
+    assert [event.pulse_height_v for event in dataset.events]==[trace['adc_peak_v'] for trace in first['traces']]
     assert not first['calibrated']
     with pytest.raises(FileExistsError):generate(profile,a)
 

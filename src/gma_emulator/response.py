@@ -10,17 +10,24 @@ import numpy as np
 MAX_KERNEL_POINTS = 131072
 
 
+def _pmt_characteristics(rise_ns, decay_ns):
+    delta = (decay_ns-rise_ns)/(rise_ns*decay_ns)
+    peak_t = math.log1p((decay_ns-rise_ns)/rise_ns)/delta
+    peak = math.exp(-peak_t/decay_ns)*(-math.expm1(-peak_t*delta))
+    return delta, peak
+
+
 def pmt_shape(age_ns, rise_ns, decay_ns):
-    """Unit-peak positive double exponential; event amplitude supplies sign/V."""
-    t = np.maximum(np.asarray(age_ns, dtype=float), 0.0)
-    peak_t = math.log(decay_ns / rise_ns) / (1/rise_ns - 1/decay_ns)
-    peak = math.exp(-peak_t/decay_ns) - math.exp(-peak_t/rise_ns)
-    return (np.exp(-t/decay_ns) - np.exp(-t/rise_ns)) / peak * (np.asarray(age_ns) >= 0)
+    """Unit-peak positive double exponential; stable even for close constants."""
+    age = np.asarray(age_ns,dtype=float)
+    t = np.maximum(age,0.0)
+    delta, peak = _pmt_characteristics(rise_ns,decay_ns)
+    return np.exp(-t/decay_ns)*(-np.expm1(-t*delta))/peak*(age>=0)
 
 
 def pmt_peak_v(charge_c, load_ohm, rise_ns, decay_ns):
-    t = math.log(decay_ns/rise_ns)/(1/rise_ns-1/decay_ns)
-    return -charge_c * load_ohm / ((decay_ns-rise_ns)*1e-9) * (math.exp(-t/decay_ns)-math.exp(-t/rise_ns))
+    _,peak = _pmt_characteristics(rise_ns,decay_ns)
+    return -charge_c*load_ohm/((decay_ns-rise_ns)*1e-9)*peak
 
 
 def response_tail_ns(response):

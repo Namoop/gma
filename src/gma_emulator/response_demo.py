@@ -49,11 +49,16 @@ def generate(profile, output, events=5, sample_rate_hz=100e6, window_us=8, plot=
                              for j,(t,a,b,c,d) in enumerate(zip(times,pmt,amp,analog,adc)))
             truth=asdict(ev)
             truth.update(amplifier_peak_v=float(amp.max()),amplifier_min_v=float(amp.min()),
+                         adc_peak_v=float(adc.max()),
                          peak_time_s=float(times[np.argmax(amp)]*1e-9),
                          negative_min_time_s=float(times[np.argmin(amp)]*1e-9),
                          analog_clipped=flags['analog_clipped'],adc_clipped=clipped)
             summary['traces'].append(truth)
             plotted.append((ev.deposited_energy_kev,pmt,amp))
+    with (output/'peaks.csv').open('x',newline='') as handle:
+        writer=csv.writer(handle);writer.writerow(['pulse_height_V'])
+        writer.writerows((trace['adc_peak_v'],) for trace in summary['traces'])
+    summary['peaks_note']='Maximum of each quantized C1 waveform; height-only CSV, no invented event timing'
     summary['waveforms_sha256']=hashlib.sha256((output/'waveforms.csv').read_bytes()).hexdigest()
     (output/'truth.json').write_text(json.dumps(summary,indent=2,allow_nan=False)+'\n')
     if plot:

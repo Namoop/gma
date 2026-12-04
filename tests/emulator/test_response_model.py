@@ -40,6 +40,15 @@ class PhysicalResponseTests(unittest.TestCase):
         self.assertEqual(event(configuration(hv_enabled=False)).amplitude,0)
         self.assertEqual(event(configuration(quantum_efficiency=0)).amplitude,0)
 
+    def test_nearly_equal_pmt_constants_remain_finite(self):
+        eq=configuration(pmt_rise_s=230e-9*(1-1e-10))
+        ev=event(eq)
+        t=np.arange(0,15000,dtype=float)
+        raw,_=evaluate_tap(t,[ev],eq,'pmt',include_noise=False)
+        self.assertTrue(np.isfinite(raw).all())
+        self.assertLess(raw.min(),0)
+        self.assertAlmostEqual(np.trapezoid(raw,t*1e-9)/(-ev.charge_c*eq.detector.load_ohm),1,delta=1e-4)
+
     def test_bipolar_area_dc_gain_and_grid_convergence(self):
         eq=configuration();ev=event(eq)
         t=np.arange(-100,25000,dtype=float)

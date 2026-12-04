@@ -302,7 +302,7 @@ class Engine:
         """
         import math
         s = self.scheduler
-        if (type(s) is not SourceScheduler or self.recorder is not None or self._scenario is not None
+        if (target >= 2**53 or type(s) is not SourceScheduler or self.recorder is not None or self._scenario is not None
                 or self.arm_at_ns is not None or self.frame is not None or self.pending_trigger is not None
                 or s.next_detector_ns is not None or s.next_noise_ns is not None
                 or s.next_signal_ns is None or s.pulser.mode != 'periodic'
